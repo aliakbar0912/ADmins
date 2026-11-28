@@ -74,6 +74,24 @@ describe("calls: native mode", () => {
     await api(env, "PATCH", "/api/agents/bot_scout/call-settings", token, { allowed: true });
   });
 
+  it("owner can ask an agent to call back via /api/calls/request", async () => {
+    const res = await api(env, "POST", "/api/calls/request", token, { agentId: "bot_scout", reason: "check-in" });
+    expect(res.status).toBe(200);
+    const body = res.json as { call: { id: string; direction: string; status: string; agentId: string } };
+    expect(body.call.direction).toBe("incoming");
+    expect(body.call.status).toBe("ringing");
+    expect(body.call.agentId).toBe("bot_scout");
+    // and the owner can decline the ringing bot call right after
+    const declined = await api(env, "POST", `/api/calls/${body.call.id}/decline`, token);
+    expect(declined.status).toBe(200);
+  });
+
+  it("call request fails for an unknown agent", async () => {
+    const res = await api(env, "POST", "/api/calls/request", token, { agentId: "bot_ghost" });
+    expect(res.status).toBe(404);
+    expect((res.json as { error: { code: string } }).error.code).toBe("agent_not_found");
+  });
+
   it("quiet hours block agent-initiated calls", async () => {
     const start = new Date();
     const hh = (d: Date) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;

@@ -128,6 +128,7 @@ export async function answer(callId: string) {
       }
     }
     startMaxDurationGuard(callId, settings.max_duration_sec);
+    bus.publish({ type: "call", call: publicCall(call) });
     return { call, session: call.session };
   }
   if (call.mode === "livekit") {
@@ -138,9 +139,11 @@ export async function answer(callId: string) {
       call = (await callById(callId))!;
     }
     startMaxDurationGuard(callId, settings.max_duration_sec);
+    bus.publish({ type: "call", call: publicCall(call) });
     return { call, room: call.room };
   }
   startMaxDurationGuard(callId, settings.max_duration_sec);
+  bus.publish({ type: "call", call: publicCall(call) });
   return { call };
 }
 

@@ -38,6 +38,24 @@ export default async function callRoutes(app: FastifyInstance) {
     }
   });
 
+  /** Owner asks an agent to call them back (bot-initiated incoming call).
+   * Enforces per-agent permissions, quiet hours, DND and concurrency; the
+   * ring reaches the phone over WS (VoIP push when configured). */
+  app.post("/api/calls/request", async (req, reply) => {
+    const body = z.object({ agentId: z.string().min(1), reason: z.string().max(200).optional() }).safeParse(req.body);
+    if (!body.success) return reply.code(400).send({ error: { code: "bad_request", message: "invalid body" } });
+    const res = await requestAgentCall(body.data);
+    if ("error" in res && res.error) {
+      const status = res.error === "agent_not_found" ? 404 : res.error === "not_allowed" ? 403 : 409;
+      return reply.code(status).send({ error: { code: res.error, message: res.error.replace(/_/g, " ") } });
+    }
+    if ("call" in res && res.call) {
+      await audit(authOf(req).sub, "call.request", body.data.agentId, { reason: body.data.reason });
+      return reply.send({ call: publicCall(res.call) });
+    }
+    return reply.code(409).send({ error: { code: "call_request_failed", message: "call request failed" } });
+  });
+
   app.get("/api/calls", async (req) => {
     const q = z.object({ limit: z.coerce.number().int().min(1).max(200).default(50), agentId: z.string().optional() }).safeParse(req.query);
     await sweepMissedCalls();
