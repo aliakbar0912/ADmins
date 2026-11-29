@@ -64,9 +64,15 @@ export async function requestAgentCall(input: { agentId: string; reason?: string
   const ringing = await countRinging();
   if (ringing >= 2) return { error: "too_many_calls" as const };
 
-  const mode: CallMode = (Array.isArray(settings.modes) && settings.modes.length
-    ? (resolveMode(settings.modes[0]!) === "native" ? "native" : (settings.modes[0] as CallMode))
-    : "native");
+  // Incoming calls are answered by the iOS CallKit client. Its supported
+  // audio path is the backend-relayed bridge (mic -> STT -> OMB -> TTS).
+  // The old native path expected a WebSocket session, but OpenMausBot's
+  // /api/live/session now requires a client and returns WebRTC SDP instead.
+  // Use bridge for iOS-compatible incoming calls until native WebRTC is shipped.
+  const requestedMode = Array.isArray(settings.modes) && settings.modes.length
+    ? settings.modes[0]!
+    : "native";
+  const mode: CallMode = requestedMode === "livekit" ? "livekit" : "bridge";
   const call = await createCall({
     agentId: agent.id,
     agentName: agent.name,
